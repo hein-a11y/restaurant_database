@@ -1,68 +1,97 @@
-# 駅近レストランデータベース (Restaurant Database System)
+# Station-Nearby Restaurant Database
 
-「**○○駅の近くの△△というレストランは□□だ**」という情報を登録・検索できる Python + SQLite 製の Web データベースシステムです。
+A Python + SQLite web database system where users can register and browse statements in the format:
 
-外部パッケージへの依存がない Python 標準ライブラリ構成（`sqlite3` + マルチスレッド WSGI サーバー）のため、**EC2 (Amazon Linux 2023 / Amazon Linux 2)** 上で `pip` のセットアップなしに `python3 app.py` だけですぐに起動できます。
+> **"Restaurant △△ near ○○ Station is □□"** (`「○○駅の近くの△△というレストランは□□だ」`)
 
----
-
-## 主な機能（要件対応）
-
-- **「○○駅の近くの△△というレストランは□□だ」の入力**: フォームから駅・レストラン名・特徴を入力してデータベースに保存
-- **「○○駅」を一覧から選択可能**: 初期登録済みの主要駅プルダウンから選択可能（選択肢にない駅も画面から追加可能）
-- **「○○駅」近くのレストラン一覧表示**: プルダウンまたは駅タグをクリックして、指定した駅近くのレストランを絞り込み表示
-- **ログイン機能不要**: 認証なしでブラウザからすぐに閲覧・投稿可能
+Built purely with the Python standard library (`sqlite3` + a multi-threaded WSGI HTTP server), so it runs immediately on both your local machine and **AWS EC2 (Amazon Linux 2023 / Amazon Linux 2)** without installing external `pip` packages.
 
 ---
 
-## データベース構成 (SQLite)
+## Features
 
-起動時に `restaurant.db` が自動生成され、以下の3テーブルが作成されます。
-
-1. `stations` — 駅マスタ（`id`, `name`, `created_at`）
-2. `restaurants` — 各駅のレストラン（`id`, `station_id`, `name`, `created_at`）
-3. `reviews` — レストランの特徴・情報「□□」（`id`, `restaurant_id`, `description`, `created_at`）
+- **Register restaurant info**: Select a station from the dropdown and enter the restaurant name and description.
+- **Station dropdown list**: Pre-seeded with major stations, plus an option in the UI to add new stations.
+- **Filter restaurants by station**: Select any station from the dropdown or click a station chip to list all restaurants near that station.
+- **No login required**: Open access for viewing, adding, and deleting entries immediately.
 
 ---
 
-## ローカル / EC2 (Amazon Linux) での起動方法
+## Database Schema (SQLite)
 
-### 1. ローカルで変更を push し、EC2 側で pull する
+When the server starts, `restaurant.db` is created automatically with three tables:
 
-既に EC2 上にリポジトリを clone 済みの場合は、手元から GitHub 等へ push した後、EC2 (Amazon Linux) に SSH 接続して最新コードを取得します。
+1. `stations` — Station master list (`id`, `name`, `created_at`)
+2. `restaurants` — Restaurants linked to a station (`id`, `station_id`, `name`, `created_at`)
+3. `reviews` — Descriptions / notes for each restaurant (`id`, `restaurant_id`, `description`, `created_at`)
+
+You can override the database file location by setting the `DATABASE_PATH` environment variable.
+
+---
+
+## Run Locally First
+
+1. **Navigate to the repository root directory**:
+   ```bash
+   cd restaurant_database
+   ```
+
+2. **Start the local web server** (bind to `127.0.0.1` for local-only access, or omit `--host` to use the default `0.0.0.0`):
+   ```bash
+   python3 app.py --host 127.0.0.1 --port 8000
+   ```
+
+3. **Open it in your browser**:
+   Visit:
+   ```text
+   http://localhost:8000/
+   ```
+   (Or `http://127.0.0.1:8000/`.)
+
+   Press `Ctrl+C` in the terminal to stop the server.
+
+> **Note:** Testing locally will create `restaurant.db` in the project directory (already ignored by `.gitignore`, so it will not be committed to Git).
+
+---
+
+## Deploy on EC2 (Amazon Linux)
+
+### 1. Push changes from local and pull on EC2
+
+Commit and push your local changes to your remote repository, then SSH into your EC2 instance and pull:
 
 ```bash
-cd ~/restaurant_database   # clone したディレクトリへ移動
+cd ~/restaurant_database   # path to your cloned repository on EC2
 git pull origin main
 ```
 
-### 2. AWS EC2 セキュリティグループの設定
+### 2. Configure the EC2 Security Group
 
-AWS マネジメントコンソールで対象の EC2 インスタンスの **セキュリティグループ (Security Group)** を開き、**インバウンドルール (Inbound rules)** に以下を追加してください。
+In the AWS Management Console, open your EC2 instance's **Security Group** and add an **Inbound rule**:
 
-- **タイプ**: カスタム TCP (Custom TCP)
-- **ポート範囲**: `8000`
-- **ソース**: `0.0.0.0/0`（または自分の IP アドレス）
+- **Type**: Custom TCP
+- **Port range**: `8000`
+- **Source**: `0.0.0.0/0` (or your own IP address)
 
-### 3. サーバーを起動する
+### 3. Start the server on EC2
 
 ```bash
 python3 app.py
 ```
 
-デフォルトで `0.0.0.0:8000` で待ち受けます（ポート変更例: `python3 app.py --port 5000`）。
+By default, the server listens on `0.0.0.0:8000` (change the port with `--port`, e.g., `python3 app.py --port 5000`).
 
-ブラウザで以下の URL にアクセスしてください：
+Open the app in your browser at:
 
 ```text
-http://<EC2のパブリックIPv4アドレス>:8000/
+http://<EC2-PUBLIC-IPV4>:8000/
 ```
 
 ---
 
-## （任意）EC2 Amazon Linux で常駐化する場合 (`systemd`)
+## Optional: Run as a Background Service on EC2 (`systemd`)
 
-SSH を切断してもサーバーを動かし続けたい場合は、`systemd` サービスとして登録できます（`ec2-user` で `/home/ec2-user/restaurant_database` に clone している場合の例）：
+To keep the server running after closing your SSH session (example assumes user `ec2-user` and repository path `/home/ec2-user/restaurant_database`):
 
 ```bash
 sudo tee /etc/systemd/system/restaurant-db.service > /dev/null << 'EOF'
@@ -89,7 +118,7 @@ sudo systemctl status restaurant-db
 
 ---
 
-## テストの実行
+## Run Automated Tests
 
 ```bash
 python3 -m unittest discover -s tests -v
