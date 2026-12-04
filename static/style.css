@@ -257,41 +257,6 @@ main.container {
     font-size: 0.95rem;
 }
 
-.station-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.45rem;
-    margin-bottom: 1.25rem;
-}
-
-.chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    padding: 0.3rem 0.75rem;
-    border-radius: 999px;
-    font-size: 0.85rem;
-    text-decoration: none;
-    background: var(--surface-subtle);
-    color: var(--text);
-    border: 1px solid var(--border);
-}
-
-.chip:hover {
-    border-color: var(--primary);
-    color: var(--primary);
-}
-
-.chip-active {
-    background: var(--primary);
-    color: #ffffff;
-    border-color: var(--primary);
-}
-
-.chip-active:hover {
-    color: #ffffff;
-}
-
 /* Restaurant list */
 .list-heading {
     display: flex;

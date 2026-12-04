@@ -58,22 +58,6 @@ def render_index_page(
             f'<option value="{st["id"]}"{selected_attr}>{_esc(st["name"])}駅 {count_label}</option>'
         )
 
-    # Quick filter chips (show stations with registered restaurants + currently selected)
-    total_restaurants = sum(int(st["restaurant_count"]) for st in stations)
-    all_chip_cls = "chip chip-active" if selected_station is None else "chip"
-    chips: list[str] = [
-        f'<a href="/" class="{all_chip_cls}">すべて ({total_restaurants})</a>'
-    ]
-    for st in stations:
-        is_selected = selected_station is not None and st["id"] == selected_station["id"]
-        if st["restaurant_count"] > 0 or is_selected:
-            chip_cls = "chip chip-active" if is_selected else "chip"
-            chips.append(
-                f'<a href="/?station_id={st["id"]}" class="{chip_cls}">'
-                f'{_esc(st["name"])}駅 ({st["restaurant_count"]})</a>'
-            )
-    chips_html = "\n".join(chips)
-
     # Heading for restaurant list
     if selected_station:
         heading_title = f'「{_esc(selected_station["name"])}駅」近くのレストラン一覧'
@@ -236,10 +220,6 @@ def render_index_page(
                 </select>
                 <button type="submit" class="btn btn-secondary">一覧を表示</button>
             </form>
-
-            <div class="station-chips" aria-label="登録のある駅クイック選択">
-                {chips_html}
-            </div>
 
             <div class="list-heading">
                 <h3>{heading_title}</h3>
