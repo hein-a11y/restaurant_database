@@ -11,7 +11,7 @@ Built purely with the Python standard library (`sqlite3` + a multi-threaded WSGI
 ## Features
 
 - **Register restaurant info**: Select a station from the dropdown and enter the restaurant name and description.
-- **Station dropdown list**: Pre-seeded with major stations, plus an option in the UI to add new stations.
+- **Station dropdown list**: Pre-seeded with 23 major stations (with 5 restaurants seeded per station), plus an option in the UI to add new stations.
 - **Filter restaurants by station**: Select any station from the dropdown or click a station chip to list all restaurants near that station.
 - **No login required**: Open access for viewing, adding, and deleting entries immediately.
 

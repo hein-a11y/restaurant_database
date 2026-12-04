@@ -25,12 +25,28 @@ class DatabaseLayerTest(unittest.TestCase):
     def tearDown(self) -> None:
         self.tmpdir.cleanup()
 
-    def test_initial_stations_seeded(self) -> None:
+    def test_initial_stations_and_restaurants_seeded(self) -> None:
         stations = db.list_stations(self.db_path)
         self.assertGreaterEqual(len(stations), 10)
         names = {s["name"] for s in stations}
         self.assertIn("新宿", names)
         self.assertIn("渋谷", names)
+        for st in stations:
+            self.assertGreaterEqual(
+                st["restaurant_count"],
+                5,
+                f"Expected at least 5 seeded restaurants for {st['name']}",
+            )
+            restaurants = db.list_restaurants(station_id=st["id"], db_path=self.db_path)
+            self.assertGreaterEqual(len(restaurants), 5)
+            for rest in restaurants:
+                self.assertGreaterEqual(len(rest["reviews"]), 1)
+
+        # Re-running init_db is idempotent
+        before_total = len(db.list_restaurants(db_path=self.db_path))
+        db.init_db(self.db_path)
+        after_total = len(db.list_restaurants(db_path=self.db_path))
+        self.assertEqual(before_total, after_total)
 
     def test_add_station_normalizes_suffix(self) -> None:
         st_id_1 = db.add_station("本郷三丁目駅", self.db_path)
@@ -46,31 +62,36 @@ class DatabaseLayerTest(unittest.TestCase):
         shinjuku = next(s for s in stations if s["name"] == "新宿")
         shibuya = next(s for s in stations if s["name"] == "渋谷")
 
-        db.add_restaurant_info(shinjuku["id"], "麺屋武蔵", "つけ麺が濃厚で美味しい", self.db_path)
-        db.add_restaurant_info(shinjuku["id"], "麺屋武蔵", "チャーシューが厚切り", self.db_path)
+        initial_shinjuku = len(db.list_restaurants(station_id=shinjuku["id"], db_path=self.db_path))
+        initial_shibuya = len(db.list_restaurants(station_id=shibuya["id"], db_path=self.db_path))
+        initial_all = len(db.list_restaurants(db_path=self.db_path))
+
+        db.add_restaurant_info(shinjuku["id"], "麺屋新規", "つけ麺が濃厚で美味しい", self.db_path)
+        db.add_restaurant_info(shinjuku["id"], "麺屋新規", "チャーシューが厚切り", self.db_path)
         db.add_restaurant_info(shibuya["id"], "カフェ青葉", "パンケーキがふわふわ", self.db_path)
 
         shinjuku_list = db.list_restaurants(station_id=shinjuku["id"], db_path=self.db_path)
-        self.assertEqual(len(shinjuku_list), 1)
-        self.assertEqual(shinjuku_list[0]["restaurant_name"], "麺屋武蔵")
-        self.assertEqual(len(shinjuku_list[0]["reviews"]), 2)
+        self.assertEqual(len(shinjuku_list), initial_shinjuku + 1)
+        added_shinjuku = next(r for r in shinjuku_list if r["restaurant_name"] == "麺屋新規")
+        self.assertEqual(len(added_shinjuku["reviews"]), 2)
 
         shibuya_list = db.list_restaurants(station_id=shibuya["id"], db_path=self.db_path)
-        self.assertEqual(len(shibuya_list), 1)
-        self.assertEqual(shibuya_list[0]["restaurant_name"], "カフェ青葉")
+        self.assertEqual(len(shibuya_list), initial_shibuya + 1)
+        self.assertTrue(any(r["restaurant_name"] == "カフェ青葉" for r in shibuya_list))
 
         all_list = db.list_restaurants(db_path=self.db_path)
-        self.assertEqual(len(all_list), 2)
+        self.assertEqual(len(all_list), initial_all + 2)
 
     def test_delete_review_cleans_orphan_restaurant(self) -> None:
         stations = db.list_stations(self.db_path)
         tokyo_id = stations[0]["id"]
+        initial_count = len(db.list_restaurants(tokyo_id, self.db_path))
         rev_id = db.add_restaurant_info(tokyo_id, "テスト食堂", "コスパ最高", self.db_path)
-        self.assertEqual(len(db.list_restaurants(tokyo_id, self.db_path)), 1)
+        self.assertEqual(len(db.list_restaurants(tokyo_id, self.db_path)), initial_count + 1)
 
         deleted_station = db.delete_review(rev_id, self.db_path)
         self.assertEqual(deleted_station, tokyo_id)
-        self.assertEqual(len(db.list_restaurants(tokyo_id, self.db_path)), 0)
+        self.assertEqual(len(db.list_restaurants(tokyo_id, self.db_path)), initial_count)
 
 
 class WebIntegrationTest(unittest.TestCase):
@@ -132,6 +153,7 @@ class WebIntegrationTest(unittest.TestCase):
             self.assertIn("デミグラスハンバーグが絶品", html_text)
 
         # Register Ikebukuro restaurant
+        initial_ikebukuro = ikebukuro["restaurant_count"]
         data2 = urllib.parse.urlencode(
             {
                 "station_id": str(ikebukuro["id"]),
@@ -143,7 +165,7 @@ class WebIntegrationTest(unittest.TestCase):
         with urllib.request.urlopen(req2) as resp2:
             html_text2 = resp2.read().decode("utf-8")
             self.assertIn("「池袋駅」近くのレストラン一覧", html_text2)
-            self.assertIn("1件のレストラン", html_text2)
+            self.assertIn(f"{initial_ikebukuro + 1}件のレストラン", html_text2)
             self.assertIn("洋食キッチン太陽", html_text2)
             self.assertNotIn("ビストロ新宿亭", html_text2)
 

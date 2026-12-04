@@ -8,34 +8,10 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Generator
 
+from seed_data import DEFAULT_RESTAURANTS, DEFAULT_STATIONS
+
 BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_DB_PATH = BASE_DIR / "restaurant.db"
-
-DEFAULT_STATIONS: list[str] = [
-    "東京",
-    "新宿",
-    "渋谷",
-    "池袋",
-    "品川",
-    "上野",
-    "秋葉原",
-    "新橋",
-    "有楽町",
-    "吉祥寺",
-    "立川",
-    "横浜",
-    "川崎",
-    "大宮",
-    "千葉",
-    "札幌",
-    "仙台",
-    "名古屋",
-    "京都",
-    "大阪",
-    "三ノ宮",
-    "広島",
-    "博多",
-]
 
 
 def get_db_path(db_path: str | Path | None = None) -> Path:
@@ -72,11 +48,59 @@ def get_connection(db_path: str | Path | None = None) -> Generator[sqlite3.Conne
         conn.close()
 
 
+def _seed_defaults(conn: sqlite3.Connection) -> None:
+    """Seed initial stations and 5 default restaurants per station once."""
+    station_count = conn.execute("SELECT COUNT(*) FROM stations").fetchone()[0]
+    if station_count == 0:
+        conn.executemany(
+            "INSERT INTO stations (name) VALUES (?)",
+            [(station,) for station in DEFAULT_STATIONS],
+        )
+
+    seeded_flag = conn.execute(
+        "SELECT value FROM metadata WHERE key = 'seeded_restaurants_v1'"
+    ).fetchone()
+    if seeded_flag is not None:
+        return
+
+    station_rows = conn.execute("SELECT id, name FROM stations").fetchall()
+    station_ids = {row["name"]: int(row["id"]) for row in station_rows}
+
+    for station_name, entries in DEFAULT_RESTAURANTS.items():
+        station_id = station_ids.get(station_name)
+        if station_id is None:
+            continue
+        for restaurant_name, description in entries:
+            existing = conn.execute(
+                "SELECT id FROM restaurants WHERE station_id = ? AND name = ?",
+                (station_id, restaurant_name),
+            ).fetchone()
+            if existing is not None:
+                continue
+            cursor = conn.execute(
+                "INSERT INTO restaurants (station_id, name) VALUES (?, ?)",
+                (station_id, restaurant_name),
+            )
+            conn.execute(
+                "INSERT INTO reviews (restaurant_id, description) VALUES (?, ?)",
+                (int(cursor.lastrowid), description),
+            )
+
+    conn.execute(
+        "INSERT INTO metadata (key, value) VALUES ('seeded_restaurants_v1', '1')"
+    )
+
+
 def init_db(db_path: str | Path | None = None) -> None:
-    """Create tables, indexes, and seed initial station list if empty."""
+    """Create tables, indexes, and seed initial stations and restaurants."""
     with get_connection(db_path) as conn:
         conn.executescript(
             """
+            CREATE TABLE IF NOT EXISTS metadata (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS stations (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL UNIQUE,
@@ -108,12 +132,7 @@ def init_db(db_path: str | Path | None = None) -> None:
             """
         )
 
-        count = conn.execute("SELECT COUNT(*) FROM stations").fetchone()[0]
-        if count == 0:
-            conn.executemany(
-                "INSERT INTO stations (name) VALUES (?)",
-                [(station,) for station in DEFAULT_STATIONS],
-            )
+        _seed_defaults(conn)
 
 
 def list_stations(db_path: str | Path | None = None) -> list[dict[str, Any]]:
